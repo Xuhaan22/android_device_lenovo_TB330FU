@@ -17,7 +17,6 @@ AB_OTA_POSTINSTALL_CONFIG += \
 # Boot control HAL
 PRODUCT_PACKAGES += \
     android.hardware.boot@1.0-impl-1.2 \
-    android.hardware.boot@1.2-impl \
     android.hardware.boot@1.2-service \
     bootctrl.mt6768
 
