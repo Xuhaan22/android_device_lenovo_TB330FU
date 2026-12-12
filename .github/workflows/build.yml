@@ -86,20 +86,7 @@ jobs:
 
           # Pre-flight: strip any FOX_*/OF_* variable marked obsolete in bootable/recovery/orangefox.mk
           if [ -f "bootable/recovery/orangefox.mk" ]; then
-            OBS_VARS=$(python3 -c '
-import re
-lines = open("bootable/recovery/orangefox.mk", errors="ignore").read().splitlines()
-bad = set()
-for i, line in enumerate(lines):
-    low = line.lower()
-    if "$(error" in low and any(k in low for k in ("obsolete", "deprecated", "removed")):
-        if i > 0:
-            bad.update(re.findall(r"\b(?:FOX|OF)_[A-Z0-9_]+\b", lines[i-1]))
-        m = re.search(r"\"((?:FOX|OF)_[A-Z0-9_]+)\"\s+is\s+(?:obsolete|deprecated|removed)", line, re.I)
-        if m:
-            bad.add(m.group(1))
-print(" ".join(sorted(bad)))
-')
+            OBS_VARS=$(python3 "$TREE/scripts/guard_orangefox_mk.py" "bootable/recovery/orangefox.mk")
             for v in $OBS_VARS; do
               echo "Unsetting obsolete OrangeFox variable: $v"
               unset "$v" || true
