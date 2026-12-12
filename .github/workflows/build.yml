@@ -23,16 +23,17 @@ jobs:
           docker-images: true
           swap-storage: false
 
-      - name: Check disk space and setup 10G swap
+      - name: Check disk space and setup 15G swap
         run: |
           df -h
           free -h
           sudo swapoff -a || true
           sudo rm -f /swapfile /mnt/swapfile || true
-          sudo dd if=/dev/zero of=/swapfile bs=1M count=10240 status=none
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=15360 status=none
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
           sudo swapon /swapfile
+          sudo sysctl -w vm.swappiness=60 || true
           free -h
           df -h
 
@@ -105,7 +106,37 @@ jobs:
           set +eo pipefail
           source build/envsetup.sh
           lunch twrp_TB330FU-eng || { echo "lunch failed with $?"; exit 1; }
-          m -j2 adbd vendorbootimage || { echo "m failed with $?"; exit 1; }
+
+          LOG="$HOME/ofox_build.log"
+          rm -f "$LOG"
+          touch "$LOG"
+          m -j2 adbd vendorbootimage >"$LOG" 2>&1 &
+          BUILD_PID=$!
+
+          LAST_LINE=""
+          while kill -0 "$BUILD_PID" 2>/dev/null; do
+            sleep 20
+            CUR_LINE=$(grep -aE '^\[[[:space:]]*[0-9]+%' "$LOG" | tail -n 1 | cut -c1-180)
+            MEM_INFO=$(free -m | awk '/Mem:/ {printf "RAM %d/%dMB", $3, $2} /Swap:/ {printf ", Swap %d/%dMB", $3, $2}')
+            if [ -n "$CUR_LINE" ] && [ "$CUR_LINE" != "$LAST_LINE" ]; then
+              echo "$(date -u +%H:%M:%SZ) | $MEM_INFO | $CUR_LINE"
+              LAST_LINE="$CUR_LINE"
+            else
+              LAST_RAW=$(tail -n 1 "$LOG" | tr -d '\r' | cut -c1-160)
+              echo "$(date -u +%H:%M:%SZ) | $MEM_INFO | working... ($LAST_RAW)"
+            fi
+          done
+
+          wait "$BUILD_PID"
+          RC=$?
+          echo "Build finished with exit code $RC at $(date -u +%H:%M:%SZ)"
+          if [ "$RC" -ne 0 ]; then
+            echo "=== Last 150 lines of build log ==="
+            tail -n 150 "$LOG"
+            exit "$RC"
+          fi
+          echo "=== Final 40 lines of build log ==="
+          tail -n 40 "$LOG"
 
       - name: Repack into Stock Android 15 vendor_boot v4
         run: |
@@ -133,3 +164,12 @@ jobs:
           name: OrangeFox-R12.0-TB330FU-A15-crypto
           path: artifacts/*.img
           retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-debug
+          path: /home/runner/ofox_build.log
+          if-no-files-found: ignore
+          retention-days: 7
