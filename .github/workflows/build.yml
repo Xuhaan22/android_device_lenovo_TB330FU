@@ -64,6 +64,7 @@ jobs:
         run: |
           set -eo pipefail
           TREE="$HOME/ofox/device/lenovo/TB330FU"
+          mkdir -p "$HOME/ofox/device/lenovo"
           rm -rf "$TREE"
           cp -a "$GITHUB_WORKSPACE/device_tree" "$TREE"
 
@@ -80,7 +81,8 @@ jobs:
           if [ "${MNT_AVAIL_KB:-0}" -ge 10485760 ]; then
             sudo mkdir -p /mnt/ofox_out
             sudo chown "$(id -u):$(id -g)" /mnt/ofox_out
-            ln -sfn /mnt/ofox_out "$HOME/ofox/out"
+            rm -rf "$HOME/ofox/out"
+            ln -s /mnt/ofox_out "$HOME/ofox/out"
           fi
 
           cd "$HOME/ofox"
@@ -92,13 +94,11 @@ jobs:
           export FOX_BUILD_TYPE="Unofficial"
           export FOX_VERSION="R12.0"
 
-          set +u
           source build/envsetup.sh
           source "$TREE/vendorsetup.sh"
           lunch twrp_TB330FU-eng
-          set -u
 
-          mka -j"$(nproc)" adbd vendorbootimage || mka -j"$(nproc)" adbd recoveryimage
+          mka -j"$(nproc)" adbd vendorbootimage
 
       - name: Repack into Stock Android 15 vendor_boot v4
         run: |
