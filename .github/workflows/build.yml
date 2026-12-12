@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 300
 
     steps:
       - name: Maximize free disk space
@@ -21,12 +21,20 @@ jobs:
           haskell: true
           large-packages: true
           docker-images: true
-          swap-storage: true
+          swap-storage: false
 
-      - name: Check disk space and setup /mnt workspace
+      - name: Check disk space and setup 10G swap
         run: |
           df -h
           free -h
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile || true
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=10240 status=none
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+          df -h
 
       - name: Install build dependencies
         run: |
@@ -97,7 +105,7 @@ jobs:
           set +eo pipefail
           source build/envsetup.sh
           lunch twrp_TB330FU-eng || { echo "lunch failed with $?"; exit 1; }
-          mka -j"$(nproc)" adbd vendorbootimage || { echo "mka failed with $?"; exit 1; }
+          m -j2 adbd vendorbootimage || { echo "m failed with $?"; exit 1; }
 
       - name: Repack into Stock Android 15 vendor_boot v4
         run: |
