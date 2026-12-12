@@ -33,10 +33,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache cpio curl flex fontconfig \
-            git-core gnupg gperf imagemagick lib32ncurses5-dev lib32z1-dev \
+            git-core git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32z1-dev \
             libc6-dev-i386 libgl1-mesa-dev libncurses5 libssl-dev libx11-dev \
             libxml2-utils lz4 python3 python-is-python3 rsync unzip \
             x11proto-core-dev xsltproc zip zlib1g-dev
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod a+rx /usr/local/bin/repo
+          git lfs install
+          repo --version
 
       - name: Checkout TB330FU device tree
         uses: actions/checkout@v4
