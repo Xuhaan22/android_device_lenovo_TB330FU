@@ -6,6 +6,7 @@
 #
 
 LOCAL_PATH := device/lenovo/TB330FU
+
 # A/B
 AB_OTA_POSTINSTALL_CONFIG += \
     RUN_POSTINSTALL_system=true \
@@ -16,7 +17,8 @@ AB_OTA_POSTINSTALL_CONFIG += \
 # Boot control HAL
 PRODUCT_PACKAGES += \
     android.hardware.boot@1.0-impl \
-    android.hardware.boot@1.0-service
+    android.hardware.boot@1.2-impl \
+    android.hardware.boot@1.2-service
 
 PRODUCT_PACKAGES += \
     bootctrl.mt6768
@@ -32,4 +34,11 @@ PRODUCT_PACKAGES += \
     cppreopts.sh \
     update_engine \
     update_verifier \
-    update_engine_sideload
+    update_engine_sideload \
+    fastbootd
+
+# Recovery Crypto / Binder support for vendor HALs
+PRODUCT_PACKAGES += \
+    libbinder_ndk \
+    libvndksupport \
+    servicemanager

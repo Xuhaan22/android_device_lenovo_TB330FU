@@ -1,0 +1,151 @@
+# Microtrust / Beanpod TEE + Keymaster 4.1 + AIDL Gatekeeper for Recovery
+service teei_daemon /vendor/bin/teei_daemon \
+    -r 020b0000000000000000000000000000 \
+    -r 020f0000000000000000000000000000 \
+    -r 06090000000000000000000000000000 \
+    -r 05120000000000000000000000000000 \
+    -r 40188311faf343488db888ad39496f9a \
+    -r 07060000000000000000000000007169 \
+    -r 4be4f7dc1f2c11e5b5f7727283247c7f \
+    -r 9073f03a9618383bb1856eb3f990babd \
+    -r 08050000000000000000000000003419 \
+    -r 5020170115e016302017012521300000 \
+    -r 0f5eed3c3b5a47afacca69a84bf0efad \
+    -r 07407000000000000000000000000000 \
+    -r 05160000000000000000000000000000 \
+    -r 91dba524a6e24909acc48abd7163121a \
+    -r 08070000000000000000000000008270 \
+    -r 09080000000000000000000000009381 \
+    -t 08030000000000000000000000000000 \
+    -t 85f630e0f0964c5fa2cc268ce04e3da3 \
+    -t 98fb95bcb4bf42d26473eae48690d7ea \
+    -t 7b66512021214487ba710a51d7ea78fe \
+    -t 09010000000000000000000000000000
+    class core
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+service thh-2-0 /vendor/bin/hw/vendor.microtrust.hardware.thh@2.0-service
+    class early_hal
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    seclabel u:r:recovery:s0
+
+service init_thh_service /vendor/bin/init_thh startload
+    class late_start
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    oneshot
+    seclabel u:r:recovery:s0
+
+service beanpod_check_keybox_service /vendor/bin/bp_kmsetkey_ca -c
+    class late_start
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    oneshot
+    seclabel u:r:recovery:s0
+
+service vendor.keymaster-4-1-beanpod /vendor/bin/hw/android.hardware.keymaster@4.1-service.beanpod
+    interface android.hardware.keymaster@4.0::IKeymasterDevice default
+    interface android.hardware.keymaster@4.1::IKeymasterDevice default
+    class early_hal
+    user root
+    group root system drmrpc
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    seclabel u:r:recovery:s0
+
+service vendor.gatekeeper /vendor/bin/hw/android.hardware.gatekeeper-service.beanpod
+    interface aidl android.hardware.gatekeeper.IGatekeeper/default
+    class hal
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    seclabel u:r:recovery:s0
+
+on boot
+    chown system system /sys/bus/platform/devices/utos/dcih_notify_test
+    chown system system /sys/bus/platform/devices/utos/dcih_wait_notify_test
+    chown system system /sys/bus/platform/devices/utos/load_ut_drv
+    chown system system /sys/bus/platform/devices/utos/unload_ut_drv
+    chown system system /sys/bus/platform/devices/utos/notify_ree_dci_handler
+    start thh-2-0
+    start init_thh_service
+    start beanpod_check_keybox_service
+    start vendor.keymaster-4-1-beanpod
+    start vendor.gatekeeper
+
+on fs
+    mkdir /data/vendor/thh
+    mkdir /data/vendor/thh/system
+    mkdir /data/vendor/thh/tee_00
+    mkdir /data/vendor/thh/tee_01
+    mkdir /data/vendor/thh/tee_02
+    mkdir /data/vendor/thh/tee_03
+    mkdir /data/vendor/thh/tee_04
+    mkdir /data/vendor/thh/tee_05
+    mkdir /data/vendor/thh/tee_06
+    mkdir /data/vendor/thh/tee_07
+    mkdir /data/vendor/thh/tee
+    mkdir /data/vendor/thh/tee/tas
+    mkdir /data/vendor/thh/tee_08
+    mkdir /data/vendor/thh/tee_09
+    mkdir /data/vendor/thh/tee_0A
+    mkdir /data/vendor/thh/tee_0B
+    mkdir /data/vendor/thh/tee_0C
+    mkdir /data/vendor/thh/tee_0D
+    mkdir /data/vendor/thh/tee_0E
+    mkdir /data/vendor/thh/tee_0F
+    mkdir /data/vendor/thh/ta
+    mkdir /data/vendor/thh/tee_log
+    mkdir /data/vendor/key_provisioning
+
+    chmod 0660 /dev/teei_client
+    chown system system /dev/teei_client
+    chmod 0660 /dev/teei_config
+    chown system system /dev/teei_config
+    chmod 0666 /dev/isee_tee0
+    chown system drmrpc /dev/isee_tee0
+    chmod 0660 /dev/tz_vfs
+    chown system system /dev/tz_vfs
+    chmod 0666 /dev/teei_fp
+    chown system media /dev/teei_fp
+    chown system drmrpc /dev/ut_keymaster
+    chmod 0660 /dev/ut_keymaster
+    chmod 0660 /dev/0:0:0:49476
+    chown system system /dev/0:0:0:49476
+    chmod 0660 /dev/rpmb0
+    chown system system /dev/rpmb0
+    chmod 0660 /dev/mmcblk0rpmb
+    chown root system /dev/mmcblk0rpmb
+    chmod 0660 /dev/emmcrpmb0
+    chown system system /dev/emmcrpmb0
+    chown system system /dev/utr_tui
+    chmod 0660 /dev/utr_tui
+
+    start teei_daemon
+
+on post-fs
+    mkdir /mnt/vendor/persist
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist rw wait
+    chown system system /mnt/vendor/persist
+    chmod 0771 /mnt/vendor/persist
+    mkdir /mnt/vendor/persist/rpmb
+    chown system system /mnt/vendor/persist/rpmb
+    chmod 0771 /mnt/vendor/persist/rpmb
+    mkdir /persist/rpmb
+    mkdir /vendor/persist/rpmb
+    chmod 0771 /persist/rpmb
+    chmod 0771 /vendor/persist/rpmb
+
+on property:hwservicemanager.ready=true
+    start thh-2-0
+    start vendor.keymaster-4-1-beanpod
+
+on property:servicemanager.ready=true
+    start vendor.gatekeeper

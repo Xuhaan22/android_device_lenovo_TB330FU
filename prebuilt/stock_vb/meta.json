@@ -1,0 +1,10 @@
+{
+  "part_size": 67108864,
+  "page_size": 4096,
+  "hdr_size": 2128,
+  "dtb_size": 156675,
+  "bootconfig_size": 0,
+  "vr_entry_size": 108,
+  "vr_entry_num": 3,
+  "s_orig": 27758592
+}

@@ -1,0 +1,124 @@
+name: Build OrangeFox Recovery (TB330FU A15)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Maximize free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Check disk space and setup /mnt workspace
+        run: |
+          df -h
+          free -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex fontconfig \
+            git-core gnupg gperf imagemagick lib32ncurses5-dev lib32z1-dev \
+            libc6-dev-i386 libgl1-mesa-dev libncurses5 libssl-dev libx11-dev \
+            libxml2-utils lz4 python3 python-is-python3 rsync unzip \
+            x11proto-core-dev xsltproc zip zlib1g-dev
+
+      - name: Checkout TB330FU device tree
+        uses: actions/checkout@v4
+        with:
+          path: device_tree
+
+      - name: Configure git and sync OrangeFox fox_12.1
+        run: |
+          git config --global user.name "Xuhaan22"
+          git config --global user.email "xuhaan22@users.noreply.github.com"
+          git config --global color.ui false
+
+          mkdir -p "$HOME/ofox"
+          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$HOME/sync"
+          cd "$HOME/sync"
+          yes | ./orangefox_sync.sh --branch 12.1 --path "$HOME/ofox"
+          rm -rf "$HOME/sync"
+          df -h
+
+      - name: Inject device tree and build OrangeFox
+        run: |
+          set -eo pipefail
+          TREE="$HOME/ofox/device/lenovo/TB330FU"
+          rm -rf "$TREE"
+          cp -a "$GITHUB_WORKSPACE/device_tree" "$TREE"
+
+          # Ensure executable permissions on copied prebuilt vendor binaries
+          find "$TREE/recovery/root/vendor/bin" -type f -exec chmod 0755 {} +
+
+          # Verify common.mk path in synced manifest
+          if [ ! -f "$HOME/ofox/vendor/twrp/config/common.mk" ] && [ -f "$HOME/ofox/vendor/omni/config/common.mk" ]; then
+            sed -i 's|vendor/twrp/config/common.mk|vendor/omni/config/common.mk|g' "$TREE/twrp_TB330FU.mk"
+          fi
+
+          # Offload out/ to /mnt if it has >=10 GB free
+          MNT_AVAIL_KB=$(df -k /mnt | awk 'NR==2 {print $4}')
+          if [ "${MNT_AVAIL_KB:-0}" -ge 10485760 ]; then
+            sudo mkdir -p /mnt/ofox_out
+            sudo chown "$(id -u):$(id -g)" /mnt/ofox_out
+            ln -sfn /mnt/ofox_out "$HOME/ofox/out"
+          fi
+
+          cd "$HOME/ofox"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE="TB330FU"
+          export FOX_VENDOR_BOOT_RECOVERY=1
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          export OF_MAINTAINER="Xuhaan22"
+          export FOX_BUILD_TYPE="Unofficial"
+          export FOX_VERSION="R12.0"
+
+          set +u
+          source build/envsetup.sh
+          source "$TREE/vendorsetup.sh"
+          lunch twrp_TB330FU-eng
+          set -u
+
+          mka -j"$(nproc)" adbd vendorbootimage || mka -j"$(nproc)" adbd recoveryimage
+
+      - name: Repack into Stock Android 15 vendor_boot v4
+        run: |
+          set -eo pipefail
+          OUT_DIR="$HOME/ofox/out/target/product/TB330FU"
+          TREE="$HOME/ofox/device/lenovo/TB330FU"
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+
+          python3 "$TREE/scripts/repack_vendor_boot.py" \
+            --out "$OUT_DIR" \
+            --stock "$TREE/prebuilt/stock_vb" \
+            --output "$GITHUB_WORKSPACE/artifacts/OrangeFox-R12.0-TB330FU-A15-crypto-vendor_boot.img"
+
+          if [ -f "$OUT_DIR/vendor_boot.img" ]; then
+            cp "$OUT_DIR/vendor_boot.img" "$GITHUB_WORKSPACE/artifacts/raw-compiled-vendor_boot.img"
+          fi
+          if [ -f "$OUT_DIR/recovery.img" ]; then
+            cp "$OUT_DIR/recovery.img" "$GITHUB_WORKSPACE/artifacts/raw-compiled-recovery.img"
+          fi
+          ls -lh "$GITHUB_WORKSPACE/artifacts/"
+
+      - name: Upload built recovery images
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-R12.0-TB330FU-A15-crypto
+          path: artifacts/*.img
+          retention-days: 30
