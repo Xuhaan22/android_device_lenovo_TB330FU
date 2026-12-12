@@ -86,6 +86,7 @@ jobs:
           fi
 
           cd "$HOME/ofox"
+          ls -la vendor/
           export ALLOW_MISSING_DEPENDENCIES=true
           export FOX_BUILD_DEVICE="TB330FU"
           export FOX_VENDOR_BOOT_RECOVERY=1
@@ -94,9 +95,10 @@ jobs:
           export FOX_BUILD_TYPE="Unofficial"
           export FOX_VERSION="R12.0"
 
+          set +eo pipefail
           source build/envsetup.sh
-          source "$TREE/vendorsetup.sh"
-          lunch twrp_TB330FU-eng
+          lunch twrp_TB330FU-eng || { echo "lunch failed with $?"; exit 1; }
+          set -eo pipefail
 
           mka -j"$(nproc)" adbd vendorbootimage
 
