@@ -228,6 +228,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="AOSP/OrangeFox $OUT directory")
     ap.add_argument("--stock", required=True, help="Directory containing stock_vb files")
+    ap.add_argument("--tzdata", default="", help="Optional zoneinfo tzdata file to inject")
     ap.add_argument("--output", required=True, help="Output vendor_boot.img path")
     args = ap.parse_args()
 
@@ -279,6 +280,107 @@ def main():
                     "data": data,
                 }
             )
+
+    # Patch init.rc for MTP functionfs + hal class + fastbootd user root
+    for e in entries:
+        if e["name"] == "system/etc/init/hw/init.rc":
+            rc = e["data"].decode("utf-8", "replace")
+            if "class_start hal" not in rc:
+                rc = rc.replace("    class_start default\n", "    class_start default\n    class_start hal\n")
+            if "/dev/usb-ffs/mtp" not in rc:
+                rc = rc.replace(
+                    "    mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000\n",
+                    "    mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000\n    mkdir /dev/usb-ffs/mtp 0770 shell shell\n    mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=1000,gid=1000\n",
+                )
+            rc = rc.replace(
+                "service fastbootd /system/bin/fastbootd\n    disabled\n    group system\n",
+                "service fastbootd /system/bin/fastbootd\n    disabled\n    user root\n    group system\n",
+            )
+            e["data"] = rc.encode("utf-8")
+
+    # Inject tzdata for India Standard Time (IST-5:30) and clean conflicting vendor manifest fragments
+    if os.path.exists("vendor/etc/vintf/manifest.xml") or "vendor/etc/vintf/manifest.xml" in names:
+        entries = [e for e in entries if not e["name"].startswith("vendor/etc/vintf/manifest/")]
+    entries = [e for e in entries if e["name"] != "system/bin/hw/android.hardware.keymaster@4.1-service.beanpod"]
+
+    if args.tzdata and os.path.exists(args.tzdata) and "system/usr/share/zoneinfo/tzdata" not in names:
+        tz_bytes = open(args.tzdata, "rb").read()
+        for d in ("system/usr", "system/usr/share", "system/usr/share/zoneinfo"):
+            if d not in names:
+                max_ino += 1
+                entries.append({
+                    "ino": max_ino, "mode": 0o40755, "uid": 0, "gid": 0, "nlink": 2,
+                    "mtime": 0, "devmaj": 0, "devmin": 0, "rdevmaj": 0, "rdevmin": 0,
+                    "name": d, "data": b"",
+                })
+                names.add(d)
+        max_ino += 1
+        entries.append({
+            "ino": max_ino, "mode": 0o100644, "uid": 0, "gid": 0, "nlink": 1,
+            "mtime": 0, "devmaj": 0, "devmin": 0, "rdevmaj": 0, "rdevmin": 0,
+            "name": "system/usr/share/zoneinfo/tzdata", "data": tz_bytes,
+        })
+        names.add("system/usr/share/zoneinfo/tzdata")
+
+    # Apply IST-5:30 timezone + Zuhaan (@Xuhaan22) developer credits with XML validation
+    import xml.etree.ElementTree as ET
+    for e in entries:
+        nm = e["name"]
+        if nm == "twres/pages/settings.xml":
+            sxml = e["data"].decode("utf-8", "replace")
+            if '<listitem name="{@utcp5}">PAKST-5;PAKDT</listitem>' in sxml and "IST-5:30;" not in sxml:
+                sxml = sxml.replace(
+                    '<listitem name="{@utcp5}">PAKST-5;PAKDT</listitem>',
+                    '<listitem name="{@utcp5}">PAKST-5;PAKDT</listitem>\n\t\t\t\t<listitem name="{@utcp5_30}">IST-5:30;</listitem>',
+                    1,
+                )
+            if "<text>%of_maintainer%</text>" in sxml:
+                sxml = sxml.replace("<text>%of_maintainer%</text>", "<text>Zuhaan (@Xuhaan22)</text>", 1)
+            if "<text>{@abt_maintainer}</text>" in sxml:
+                sxml = sxml.replace("<text>{@abt_maintainer}</text>", "<text>{@abt_maintainer} - TB330FU Dev (github.com/Xuhaan22)</text>", 1)
+            ET.fromstring(sxml)
+            e["data"] = sxml.encode("utf-8")
+        elif nm == "twres/languages/en.xml":
+            enxml = e["data"].decode("utf-8", "replace")
+            t_en = '<string name="utcp5">(UTC +5) Yekaterinburg, Islamabad</string>'
+            if t_en in enxml and "utcp5_30" not in enxml:
+                enxml = enxml.replace(t_en, t_en + '\n\t\t<string name="utcp5_30">(UTC +5:30) India Standard Time (Kolkata, New Delhi)</string>', 1)
+            t_cs = '<string name="custom_settings">Custom settings for %fox_compatibility_fox_device%</string>'
+            if t_cs in enxml:
+                enxml = enxml.replace(t_cs, '<string name="custom_settings">TB330FU Developer (Zuhaan / @Xuhaan22)</string>', 1)
+            ET.fromstring(enxml)
+            e["data"] = enxml.encode("utf-8")
+        elif nm == "twres/credits.txt":
+            old_cr = e["data"].decode("utf-8", "replace").lstrip()
+            if "Xuhaan22" not in old_cr:
+                e["data"] = (
+                    "Lenovo Tab M11 (TB330FU) Android 15 Port\n"
+                    "----------------------------------------\n"
+                    "* Device Developer & Maintainer : Zuhaan (@Xuhaan22)\n"
+                    "* GitHub                        : https://github.com/Xuhaan22\n"
+                    "* FBEv2, Beanpod TEE & Recovery : Zuhaan (Xuhaan22)\n"
+                    "* Built For                     : Lenovo Tab M11 (TB330FU)\n\n"
+                    + old_cr
+                ).encode("utf-8")
+        elif nm == "twres/changelog.txt":
+            old_cl = e["data"].decode("utf-8", "replace").lstrip()
+            if "Xuhaan22" not in old_cl:
+                e["data"] = (
+                    "TB330FU Android 15 Build by Zuhaan (@Xuhaan22)\n"
+                    "----------------------------------------------\n"
+                    "== Developer: Zuhaan (github.com/Xuhaan22) ==\n"
+                    "- Built on OrangeFox fox_14.1 for Android 15\n"
+                    "- Beanpod TEE + Keymaster 4.1 + AIDL Gatekeeper + Keystore2\n"
+                    "- Fixed MTP, ADB, and USB configfs on musb-hdrc\n"
+                    "- Fixed /persist mount for persistent OrangeFox settings\n"
+                    "- Added (UTC +5:30) India Standard Time (IST-5:30)\n\n"
+                    + old_cl
+                ).encode("utf-8")
+        elif nm == "system/etc/init/keystore2.rc":
+            ks_rc = e["data"].decode("utf-8", "replace")
+            ks_rc = "\n".join(line for line in ks_rc.splitlines() if "writepid /dev/cpuset" not in line) + "\n"
+            ks_rc = ks_rc.replace("group keystore readproc log", "group root")
+            e["data"] = ks_rc.encode("utf-8")
 
     # Inject servicemanager.rc only if absent from compiled recovery
     if "system/etc/init/servicemanager.rc" not in names:

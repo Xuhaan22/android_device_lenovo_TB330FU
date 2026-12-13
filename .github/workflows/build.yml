@@ -1,4 +1,4 @@
-name: Build OrangeFox Recovery (TB330FU A15)
+name: Build OrangeFox Recovery (TB330FU A15 - fox_14.1)
 
 on:
   workflow_dispatch:
@@ -23,22 +23,9 @@ jobs:
           docker-images: true
           swap-storage: false
 
-      - name: Check disk space and setup 15G swap
-        run: |
-          df -h
-          free -h
-          sudo swapoff -a || true
-          sudo rm -f /swapfile /mnt/swapfile || true
-          sudo dd if=/dev/zero of=/swapfile bs=1M count=15360 status=none
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          sudo sysctl -w vm.swappiness=60 || true
-          free -h
-          df -h
-
       - name: Install build dependencies
         run: |
+          df -h
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache cpio curl flex fontconfig \
@@ -56,7 +43,7 @@ jobs:
         with:
           path: device_tree
 
-      - name: Configure git and sync OrangeFox fox_12.1
+      - name: Configure git and sync OrangeFox fox_14.1
         run: |
           git config --global user.name "Xuhaan22"
           git config --global user.email "xuhaan22@users.noreply.github.com"
@@ -65,11 +52,24 @@ jobs:
           mkdir -p "$HOME/ofox"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$HOME/sync"
           cd "$HOME/sync"
-          yes | ./orangefox_sync.sh --branch 12.1 --path "$HOME/ofox"
-          rm -rf "$HOME/sync"
+          yes | ./orangefox_sync.sh --branch 14.1 --path "$HOME/ofox"
+          # Remove sync helper and .repo objects immediately to keep ~70GB+ free for build
+          rm -rf "$HOME/sync" "$HOME/ofox/.repo"
           df -h
 
-      - name: Inject device tree and build OrangeFox
+      - name: Setup 15G swap after sync
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile || true
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=15360 status=none
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          sudo sysctl -w vm.swappiness=60 || true
+          free -h
+          df -h
+
+      - name: Inject device tree and build OrangeFox fox_14.1
         run: |
           set -eo pipefail
           TREE="$HOME/ofox/device/lenovo/TB330FU"
@@ -80,18 +80,17 @@ jobs:
           # Ensure executable permissions on copied prebuilt vendor binaries
           find "$TREE/recovery/root/vendor/bin" -type f -exec chmod 0755 {} +
 
-          # Verify common.mk path in synced manifest
-          if [ ! -f "$HOME/ofox/vendor/twrp/config/common.mk" ] && [ -f "$HOME/ofox/vendor/omni/config/common.mk" ]; then
-            sed -i 's|vendor/twrp/config/common.mk|vendor/omni/config/common.mk|g' "$TREE/twrp_TB330FU.mk"
-          fi
+          # Apply A14/A15 compatibility guards (mk inherits, MetadataCrypt empty fallback, MTP gate)
+          python3 "$TREE/scripts/patch_ofox_source.py" "$HOME/ofox" "$TREE"
 
           cd "$HOME/ofox"
+          export USE_CCACHE=0
           export ALLOW_MISSING_DEPENDENCIES=true
           export FOX_BUILD_DEVICE="TB330FU"
           export FOX_MAINTAINER_PATCH_VERSION="1"
           export FOX_VENDOR_BOOT_RECOVERY=1
           export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
-          export OF_MAINTAINER="Xuhaan22"
+          export OF_MAINTAINER="Zuhaan (@Xuhaan22)"
 
           # Pre-flight: strip any FOX_*/OF_* variable marked obsolete in bootable/recovery/orangefox.mk
           if [ -f "bootable/recovery/orangefox.mk" ]; then
@@ -105,7 +104,12 @@ jobs:
 
           set +eo pipefail
           source build/envsetup.sh
-          lunch twrp_TB330FU-eng || { echo "lunch failed with $?"; exit 1; }
+          REL_CFG=$(ls build/release/build_config/*.scl 2>/dev/null | xargs -r -n1 basename | sed 's/\.scl$//' | grep -E '^(ap2a|ap1a|up1a|bp1a|trunk_staging)$' | head -n1 || true)
+          lunch twrp_TB330FU-eng \
+            || { [ -n "$REL_CFG" ] && lunch "twrp_TB330FU-${REL_CFG}-eng"; } \
+            || lunch twrp_TB330FU-ap2a-eng \
+            || lunch fox_TB330FU-eng \
+            || { echo "lunch failed with $?"; exit 1; }
 
           LOG="$HOME/ofox_build.log"
           rm -f "$LOG"
@@ -148,20 +152,18 @@ jobs:
           python3 "$TREE/scripts/repack_vendor_boot.py" \
             --out "$OUT_DIR" \
             --stock "$TREE/prebuilt/stock_vb" \
-            --output "$GITHUB_WORKSPACE/artifacts/OrangeFox-R12.0-TB330FU-A15-crypto-vendor_boot.img"
+            --tzdata "$TREE/prebuilt/tzdata" \
+            --output "$GITHUB_WORKSPACE/artifacts/OrangeFox-TB330FU-A15-fox14.1-vendor_boot.img"
 
           if [ -f "$OUT_DIR/vendor_boot.img" ]; then
             cp "$OUT_DIR/vendor_boot.img" "$GITHUB_WORKSPACE/artifacts/raw-compiled-vendor_boot.img"
-          fi
-          if [ -f "$OUT_DIR/recovery.img" ]; then
-            cp "$OUT_DIR/recovery.img" "$GITHUB_WORKSPACE/artifacts/raw-compiled-recovery.img"
           fi
           ls -lh "$GITHUB_WORKSPACE/artifacts/"
 
       - name: Upload built recovery images
         uses: actions/upload-artifact@v4
         with:
-          name: OrangeFox-R12.0-TB330FU-A15-crypto
+          name: OrangeFox-TB330FU-A15-fox14.1
           path: artifacts/*.img
           retention-days: 30
 

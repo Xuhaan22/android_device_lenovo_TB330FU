@@ -33,6 +33,7 @@ service thh-2-0 /vendor/bin/hw/vendor.microtrust.hardware.thh@2.0-service
     user root
     group root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
     seclabel u:r:recovery:s0
 
 service init_thh_service /vendor/bin/init_thh startload
@@ -40,6 +41,7 @@ service init_thh_service /vendor/bin/init_thh startload
     user root
     group root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
     oneshot
     seclabel u:r:recovery:s0
 
@@ -48,6 +50,7 @@ service beanpod_check_keybox_service /vendor/bin/bp_kmsetkey_ca -c
     user root
     group root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
     oneshot
     seclabel u:r:recovery:s0
 
@@ -58,6 +61,7 @@ service vendor.keymaster-4-1-beanpod /vendor/bin/hw/android.hardware.keymaster@4
     user root
     group root system drmrpc
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
     seclabel u:r:recovery:s0
 
 service vendor.gatekeeper /vendor/bin/hw/android.hardware.gatekeeper-service.beanpod
@@ -66,6 +70,7 @@ service vendor.gatekeeper /vendor/bin/hw/android.hardware.gatekeeper-service.bea
     user root
     group root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
     seclabel u:r:recovery:s0
 
 on boot
@@ -128,20 +133,19 @@ on fs
     chown system system /dev/utr_tui
     chmod 0660 /dev/utr_tui
 
-    start teei_daemon
-
 on post-fs
-    mkdir /mnt/vendor/persist
-    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist rw wait
+    mkdir /mnt/vendor/persist 0771 system system
+    mount ext4 /dev/block/platform/bootdevice/by-name/persist /mnt/vendor/persist rw
     chown system system /mnt/vendor/persist
     chmod 0771 /mnt/vendor/persist
-    mkdir /mnt/vendor/persist/rpmb
+    mkdir /mnt/vendor/persist/rpmb 0771 system system
     chown system system /mnt/vendor/persist/rpmb
     chmod 0771 /mnt/vendor/persist/rpmb
-    mkdir /persist/rpmb
-    mkdir /vendor/persist/rpmb
+    mkdir /persist/rpmb 0771 system system
+    mkdir /vendor/persist/rpmb 0771 system system
     chmod 0771 /persist/rpmb
     chmod 0771 /vendor/persist/rpmb
+    start teei_daemon
 
 on property:hwservicemanager.ready=true
     start thh-2-0

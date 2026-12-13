@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<recovery>
+	<pages>
+		<page name="maintainer">
+			<template name="base"/>
+
+			<text style="text_ab_title">
+				<placement x="%col1_x_indent%" y="%ab_bc_y%"/>
+				<text>TB330FU Developer</text>
+			</text>
+
+			<listbox style="textbox">
+				<placement x="24" y="%row1_1_y%" w="1032" h="%credits_listbox_h%"/>
+				<read filename="/twres/credits.txt"/>
+			</listbox>
+
+			<template name="gestures"/>
+
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+
+			<action>
+				<touch key="back"/>
+				<action function="page">advanced</action>
+			</action>
+		</page>
+	</pages>
+</recovery>
