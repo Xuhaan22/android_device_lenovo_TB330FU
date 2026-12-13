@@ -93,12 +93,61 @@ def check_twrp_mtp_gate(ofox_dir: str) -> None:
     print("[guard] twrp.cpp MTP gate pattern not matched, leaving standard")
 
 
+def dedupe_system_prop(ofox_dir: str, tree_dir: str) -> None:
+    """Remove any property in system.prop already set by build/make, vendor/, or bootable/recovery/ to prevent post_process_props duplicate errors."""
+    sp_path = os.path.join(tree_dir, "system.prop")
+    if not os.path.exists(sp_path):
+        return
+    sp_lines = open(sp_path, "r", encoding="utf-8").read().splitlines()
+    sp_keys = set()
+    for ln in sp_lines:
+        s = ln.strip()
+        if s and not s.startswith("#") and "=" in s:
+            sp_keys.add(s.split("=", 1)[0].strip())
+    if not sp_keys:
+        return
+
+    found_elsewhere = set()
+    scan_roots = [
+        os.path.join(ofox_dir, "build/make"),
+        os.path.join(ofox_dir, "vendor"),
+        os.path.join(ofox_dir, "bootable/recovery"),
+    ]
+    key_pat = re.compile(r"\b(" + "|".join(re.escape(k) for k in sp_keys) + r")\s*=")
+    for root_dir in scan_roots:
+        if not os.path.isdir(root_dir):
+            continue
+        for dp, _, fns in os.walk(root_dir):
+            for fn in fns:
+                if fn.endswith((".mk", ".prop", ".sh")):
+                    fp = os.path.join(dp, fn)
+                    try:
+                        txt = open(fp, "r", encoding="utf-8", errors="ignore").read()
+                    except OSError:
+                        continue
+                    for m in key_pat.finditer(txt):
+                        found_elsewhere.add(m.group(1))
+
+    if found_elsewhere:
+        print(f"[guard] Stripping duplicate sysprops from system.prop: {sorted(found_elsewhere)}")
+        kept = []
+        for ln in sp_lines:
+            s = ln.strip()
+            if s and not s.startswith("#") and "=" in s:
+                k = s.split("=", 1)[0].strip()
+                if k in found_elsewhere:
+                    continue
+            kept.append(ln)
+        open(sp_path, "w", encoding="utf-8").write("\n".join(kept) + ("\n" if kept else ""))
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit("Usage: patch_ofox_source.py <ofox_dir> <tree_dir>")
     ofox_dir, tree_dir = sys.argv[1], sys.argv[2]
     fix_twrp_mk(ofox_dir, tree_dir)
     fix_device_mk(ofox_dir, tree_dir)
+    dedupe_system_prop(ofox_dir, tree_dir)
     fix_vold_metadata_options(ofox_dir)
     check_twrp_mtp_gate(ofox_dir)
 

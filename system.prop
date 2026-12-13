@@ -1,17 +1,10 @@
 ro.mediatek.platform=MT6768
 ro.hardware=mt8786
-ro.board.platform=mt6768
-ro.product.board=barley_row_wifi
 ro.mtk_tee_gp_support=1
 ro.mtk_microtrust_tee_support=1
 ro.crypto.volume.filenames_mode=aes-256-cts
 ro.hardware.kmsetkey=beanpod
 ro.hardware.gatekeeper=beanpod
-ro.sf.lcd_density=240
-ro.treble.enabled=true
-ro.product.first_api_level=31
-ro.virtual_ab.enabled=true
 external_storage.projid.enabled=1
 external_storage.casefold.enabled=1
 external_storage.sdcardfs.enabled=0
-ro.orangefox.maintainer=Zuhaan (@Xuhaan22)

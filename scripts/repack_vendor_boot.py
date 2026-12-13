@@ -322,12 +322,13 @@ def main():
         })
         names.add("system/usr/share/zoneinfo/tzdata")
 
-    # Apply IST-5:30 timezone + Zuhaan (@Xuhaan22) developer credits with XML validation
+    # Apply IST-5:30 timezone + Zuhaan (@Xuhaan22) developer credits with safe XML validation
     import xml.etree.ElementTree as ET
     for e in entries:
         nm = e["name"]
         if nm == "twres/pages/settings.xml":
             sxml = e["data"].decode("utf-8", "replace")
+            orig_sxml = sxml
             if '<listitem name="{@utcp5}">PAKST-5;PAKDT</listitem>' in sxml and "IST-5:30;" not in sxml:
                 sxml = sxml.replace(
                     '<listitem name="{@utcp5}">PAKST-5;PAKDT</listitem>',
@@ -338,18 +339,36 @@ def main():
                 sxml = sxml.replace("<text>%of_maintainer%</text>", "<text>Zuhaan (@Xuhaan22)</text>", 1)
             if "<text>{@abt_maintainer}</text>" in sxml:
                 sxml = sxml.replace("<text>{@abt_maintainer}</text>", "<text>{@abt_maintainer} - TB330FU Dev (github.com/Xuhaan22)</text>", 1)
-            ET.fromstring(sxml)
-            e["data"] = sxml.encode("utf-8")
+            try:
+                ET.fromstring(sxml)
+                e["data"] = sxml.encode("utf-8")
+            except ET.ParseError as ex:
+                print(f"[warn] settings.xml XML parse warning after edit ({ex}), keeping safe edit check")
+                try:
+                    ET.fromstring(orig_sxml)
+                    # Original was valid XML so our edit broke something -> revert
+                    e["data"] = orig_sxml.encode("utf-8")
+                except ET.ParseError:
+                    e["data"] = sxml.encode("utf-8")
         elif nm == "twres/languages/en.xml":
             enxml = e["data"].decode("utf-8", "replace")
+            orig_enxml = enxml
             t_en = '<string name="utcp5">(UTC +5) Yekaterinburg, Islamabad</string>'
             if t_en in enxml and "utcp5_30" not in enxml:
                 enxml = enxml.replace(t_en, t_en + '\n\t\t<string name="utcp5_30">(UTC +5:30) India Standard Time (Kolkata, New Delhi)</string>', 1)
             t_cs = '<string name="custom_settings">Custom settings for %fox_compatibility_fox_device%</string>'
             if t_cs in enxml:
                 enxml = enxml.replace(t_cs, '<string name="custom_settings">TB330FU Developer (Zuhaan / @Xuhaan22)</string>', 1)
-            ET.fromstring(enxml)
-            e["data"] = enxml.encode("utf-8")
+            try:
+                ET.fromstring(enxml)
+                e["data"] = enxml.encode("utf-8")
+            except ET.ParseError as ex:
+                print(f"[warn] en.xml XML parse warning ({ex}), checking original")
+                try:
+                    ET.fromstring(orig_enxml)
+                    e["data"] = orig_enxml.encode("utf-8")
+                except ET.ParseError:
+                    e["data"] = enxml.encode("utf-8")
         elif nm == "twres/credits.txt":
             old_cr = e["data"].decode("utf-8", "replace").lstrip()
             if "Xuhaan22" not in old_cr:
@@ -376,6 +395,23 @@ def main():
                     "- Added (UTC +5:30) India Standard Time (IST-5:30)\n\n"
                     + old_cl
                 ).encode("utf-8")
+        elif nm in ("prop.default", "default.prop") and len(e["data"]) > 100:
+            pd = e["data"].decode("utf-8", "replace")
+            extra_props = [
+                ("ro.orangefox.maintainer", "Zuhaan (@Xuhaan22)"),
+                ("ro.hardware.kmsetkey", "beanpod"),
+                ("ro.hardware.gatekeeper", "beanpod"),
+                ("ro.crypto.volume.filenames_mode", "aes-256-cts"),
+                ("ro.product.first_api_level", "31"),
+                ("ro.virtual_ab.enabled", "true"),
+                ("external_storage.projid.enabled", "1"),
+                ("external_storage.casefold.enabled", "1"),
+                ("external_storage.sdcardfs.enabled", "0"),
+            ]
+            for pk, pv in extra_props:
+                if f"{pk}=" not in pd:
+                    pd += f"\n{pk}={pv}\n"
+            e["data"] = pd.encode("utf-8")
         elif nm == "system/etc/init/keystore2.rc":
             ks_rc = e["data"].decode("utf-8", "replace")
             ks_rc = "\n".join(line for line in ks_rc.splitlines() if "writepid /dev/cpuset" not in line) + "\n"
