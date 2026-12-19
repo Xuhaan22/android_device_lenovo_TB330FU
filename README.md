@@ -1,29 +1,37 @@
-# OrangeFox Recovery for Lenovo TB330FU
+## Developer & Build Information
 
-Unofficial OrangeFox Recovery | Android 15
+- **Developer:** Zuhaan (@Xuhaan22)
+- **Maintainer:** Xuhaan22
+- **Device:** Lenovo Tab M11 (TB330FU)
+- **Android Base:** Android 15
+- **Recovery:** OrangeFox R12.0
+- **Build Variant:** HYBRID
 
-## Device Information
-- Device: Lenovo Tab M11
-- Model: TB330FU
-- Recovery: OrangeFox HYBRID
-- Android Base: Android 15
+## Device-Specific Improvements
 
-## Features
-- Internal storage decryption
-- MTP support
-- ADB and ADB sideload
-- Fastbootd
-- Format Data
-- Internal and external storage
+- FBEv2 support
+- Beanpod TEE integration
+- Keymaster 4.1 and AIDL Gatekeeper
+- MTP, ADB and USB configuration fixes for musb-hdrc
+- Persistent OrangeFox settings through `/persist`
+- India Standard Time (UTC+05:30)
 
-## Maintainer
+## Recovery Interface
 
-**Developed and maintained by [@Xuhaan22](https://github.com/Xuhaan22)**
+- Material Expressive-inspired interface
+- Fox White and Fox Dark themes
+- SVG-based icons
+- Gesture navigation
+- Updated recovery UI
 
 ## Credits
-- Original Device Tree: [DiaoLin](https://github.com/DiaoLin)
-- TWRP Device Tree Generator
-- OrangeFox Recovery Team
 
-## License
-Apache-2.0
+- Original Device Tree: DiaoLin
+- TWRP Team
+- OrangeFox Recovery Team
+- The Posy — cursor
+- R12 interface contributors: fordowloads, Ctapchuk and MrYacha
+
+## Screenshots
+
+Screenshots of the recovery interface, file manager, backups and wipe menu will be available below.
